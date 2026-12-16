@@ -26,7 +26,7 @@ See [docs/REPO_OBJECTIVES.md](docs/REPO_OBJECTIVES.md) for goals and hypotheses,
 | E03 | Dynamic workload | done — [report](docs/reports/E03_dynamic_workload.md) |
 | E04 | Thermal and cooling | done — [report](docs/reports/E04_thermal_cooling.md) |
 | E05 | Grid-serving flexibility | done — [report](docs/reports/E05_grid_flexibility.md) |
-| E06 | Metrics, recording and viewer | planned |
+| E06 | Metrics, recording and viewer | done — [report](docs/reports/E06_metrics_recording.md) |
 | E07 | Mosaik coupling with an edge study simulator | planned |
 | E08 | Multi-site federation | planned |
 | E09 | Performance and scalability | planned |

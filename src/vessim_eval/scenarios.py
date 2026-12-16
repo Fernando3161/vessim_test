@@ -112,19 +112,26 @@ def make_battery(model: BatteryModel, b: BatteryParams):
 
 def run_site(
     inputs: SiteInputs,
-    battery: BatteryParams,
+    battery: Optional[BatteryParams],
     battery_model: BatteryModel = "simple",
     control: Control = "greedy",
     schedule_discharge_kw: Optional[pd.Series] = None,
     step_s: Optional[int] = None,
     recorder_output=None,
+    extra_signals: Optional[dict] = None,
+    recorder: Optional[vs.Recorder] = None,
+    stable_policy_state: bool = True,
 ) -> tuple[pd.DataFrame, float]:
     """Run one Vessim configuration of the site; return (time series, wall time in s).
 
     ``step_s`` overrides the simulation step (default: the input trace step; finer
     steps forward-fill the inputs). ``recorder_output`` writes Vessim's experiment
     record to that folder. Vessim's built-in recorder metrics for the site are
-    attached as ``result.attrs["vessim_metrics"]``.
+    attached as ``result.attrs["vessim_metrics"]``. ``battery=None`` runs the site without
+    storage (greedy control only). ``extra_signals`` are added to the microgrid's grid
+    signals (for metrics); ``recorder`` replaces the default Recorder (custom metrics).
+    ``stable_policy_state=False`` reproduces the pre-E06 SetpointPolicy whose state keys
+    appear only after the first controller step.
 
     control
         ``"greedy"``: Vessim's DefaultDispatchPolicy (battery absorbs every surplus
@@ -141,20 +148,25 @@ def run_site(
         vs.Consumer("building", signal=_trace_w(inputs.building_kw)),
         vs.Producer("pv", signal=_trace_w(inputs.pv_kw)),
     ]
-    bat = make_battery(battery_model, battery)
+    if battery is None and control != "greedy":
+        raise ValueError("A site without battery supports control='greedy' only.")
+    bat = make_battery(battery_model, battery) if battery is not None else None
     grid_signals = None
     if control == "greedy":
         policy = vs.DefaultDispatchPolicy()
     else:
-        policy = SetpointPolicy()
+        policy = SetpointPolicy(("battery",) if stable_policy_state else ())
         if control == "schedule":
             if schedule_discharge_kw is None:
                 raise ValueError("control='schedule' needs schedule_discharge_kw.")
             # Vessim sign: positive = absorb (charge) -> negate the discharge schedule.
             grid_signals = {"setpoint_battery_w": _trace_w(schedule_discharge_kw, scale=-1000.0)}
 
+    if extra_signals:
+        grid_signals = {**(grid_signals or {}), **extra_signals}
     env = vs.Environment(sim_start=inputs.start, step_size=step_s)
-    env.add_microgrid(name="site", actors=actors, dispatchables=[bat, vs.GridConnection()],
+    dispatchables = ([bat] if bat is not None else []) + [vs.GridConnection()]
+    env.add_microgrid(name="site", actors=actors, dispatchables=dispatchables,
                       policy=policy, grid_signals=grid_signals)
     if control == "edge_rule":
         lossy = battery_model == "losses"
@@ -167,15 +179,16 @@ def run_site(
             eff_ch=battery.eff_ch if lossy else 1.0,
             capacity_wh=battery.capacity_kwh * 1e3, step_s=step_s,
         ))
-    rec = env.add_controller(vs.Recorder(recorder_output))
+    rec = env.add_controller(recorder or vs.Recorder(recorder_output))
     t0 = time.perf_counter()
     env.run(until=inputs.horizon_s)
     wall = time.perf_counter() - t0
     env.close()
     out = standardize(rec.to_df())
-    out.loc[out.index[-1], "soc_end"] = bat.soc()
     out.attrs["vessim_metrics"] = dict(rec.metrics["microgrids"]["site"])
-    out.attrs["final_stored_kwh"] = bat.state()["charge_level"] / 1e3
+    if bat is not None:
+        out.loc[out.index[-1], "soc_end"] = bat.soc()
+        out.attrs["final_stored_kwh"] = bat.state()["charge_level"] / 1e3
     out.attrs["step_s"] = step_s
     return out, wall
 
@@ -191,10 +204,13 @@ def standardize(df: pd.DataFrame, microgrid: str = "site") -> pd.DataFrame:
     df = df.xs(microgrid, level="microgrid")
     out = pd.DataFrame(index=pd.DatetimeIndex(df.index, name="time"))
     out["grid_kw"] = -df["p_grid"].to_numpy() / 1e3                                  # + = import
-    out["battery_kw"] = -df["dispatch_states.battery.current_power"].to_numpy() / 1e3  # + = discharge
-    out["soc"] = df["dispatch_states.battery.soc"].to_numpy()
-    out["soc_end"] = out["soc"].shift(-1)
-    out["stored_kwh"] = df["dispatch_states.battery.charge_level"].to_numpy() / 1e3
+    if "dispatch_states.battery.current_power" in df:
+        out["battery_kw"] = -df["dispatch_states.battery.current_power"].to_numpy() / 1e3  # + = discharge
+        out["soc"] = df["dispatch_states.battery.soc"].to_numpy()
+        out["soc_end"] = out["soc"].shift(-1)
+        out["stored_kwh"] = df["dispatch_states.battery.charge_level"].to_numpy() / 1e3
+    else:  # site without storage
+        out["battery_kw"] = 0.0
     out["pv_kw"] = df["actor_states.pv.power"].to_numpy() / 1e3
     demand_cols = [c for c in df.columns if c.startswith("actor_states.")
                    and c.endswith(".power") and c != "actor_states.pv.power"]

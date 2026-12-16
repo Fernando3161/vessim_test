@@ -79,6 +79,14 @@ VARIANT_STYLES = {
     "Battery + flexible load, capped recovery": {"color": PALETTE[9], "dash": "longdash", "width": 2},
     "Island, no reconnection ramp": {"color": PALETTE[3], "dash": "solid", "width": 2.5},
     "Island, reconnection ramp 1 000 kW per step": {"color": PALETTE[0], "dash": "dash", "width": 2},
+    # E06: recorded site configurations
+    "Grid only (no PV, no battery)": {"color": "#222222", "dash": "solid", "width": 2},
+    "PV, no battery": {"color": PALETTE[8], "dash": "dash", "width": 2},
+    "PV + battery, Vessim default": {"color": PALETTE[0], "dash": "dash", "width": 2},
+    "PV + battery, edge rule": {"color": PALETTE[2], "dash": "dot", "width": 2.5},
+    "PV + battery, edge optimal schedule": {"color": PALETTE[3], "dash": "solid", "width": 2.5},
+    "PV × 10 + battery, Vessim default (synthetic)": {"color": PALETTE[4], "dash": "dashdot",
+                                                      "width": 2},
     # E02: step sizes
     "15 min": {"color": PALETTE[0], "dash": "solid", "width": 2},
     "5 min": {"color": PALETTE[1], "dash": "dash", "width": 2},
@@ -270,6 +278,35 @@ def grouped_bars(
     return fig
 
 
+def kpi_panels(df: pd.DataFrame, title: str, cols: int = 2, row_height: int = 230,
+               digits: Optional[Mapping[str, int]] = None) -> go.Figure:
+    """One bar panel per KPI (columns = panel titles with units), one coloured bar per
+    variant (index). Variant names appear once in the legend, not on the axes."""
+    kpis = list(df.columns)
+    rows = -(-len(kpis) // cols)
+    fig = make_subplots(rows=rows, cols=cols, subplot_titles=kpis, vertical_spacing=0.08,
+                        horizontal_spacing=0.1)
+    for k, kpi in enumerate(kpis):
+        r, c = k // cols + 1, k % cols + 1
+        d = (digits or {}).get(kpi, 1)
+        for i, name in enumerate(df.index):
+            st = variant_style(name, i)
+            v = df.loc[name, kpi]
+            fig.add_trace(go.Bar(
+                x=[name], y=[v], name=name, legendgroup=name, showlegend=k == 0,
+                marker=dict(color=st["color"], line=dict(color="#222222", width=1)),
+                text=["n/a" if pd.isna(v) else f"{v:,.{d}f}"], textposition="outside",
+                cliponaxis=False,
+            ), row=r, col=c)
+        fig.update_xaxes(showticklabels=False, row=r, col=c)
+        fig.update_yaxes(rangemode="tozero", row=r, col=c)
+    _frame_all_axes(fig)
+    fig.update_annotations(font=dict(size=13))
+    fig.update_layout(title=title, height=rows * row_height + 220, bargap=0.25,
+                      hovermode="closest", margin=dict(t=190))
+    return fig
+
+
 def parity_plot(
     reference: pd.Series,
     others: Mapping[str, pd.Series],
@@ -391,5 +428,5 @@ def format_table(df: pd.DataFrame, digits: int = 2):
 
 __all__: Iterable[str] = [
     "PALETTE", "COMPONENT_COLORS", "VARIANT_STYLES", "variant_style", "line_comparison",
-    "stacked_panels", "grouped_bars", "parity_plot", "tradeoff_scatter", "save", "format_table",
+    "stacked_panels", "grouped_bars", "kpi_panels", "parity_plot", "tradeoff_scatter", "save", "format_table",
 ]

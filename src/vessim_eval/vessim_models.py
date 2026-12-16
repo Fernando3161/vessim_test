@@ -93,8 +93,10 @@ class SetpointPolicy(vs.DispatchPolicy):
     one-step delay as the edge study's time-shifted mosaik connection.
     """
 
-    def __init__(self) -> None:
-        self.setpoints: dict[str, float] = {}
+    def __init__(self, storages: tuple[str, ...] = ()) -> None:
+        # Seeding a 0 W setpoint per storage keeps state() keys fixed from the first tick
+        # (Vessim's CSV recorder freezes its header on the first row, see E06).
+        self.setpoints: dict[str, float] = {name: 0.0 for name in storages}
 
     def apply(self, p_delta, duration, dispatchables, grid_signals=None) -> None:
         remaining = p_delta
