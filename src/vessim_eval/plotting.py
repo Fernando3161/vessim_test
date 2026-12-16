@@ -87,6 +87,12 @@ VARIANT_STYLES = {
     "PV + battery, edge optimal schedule": {"color": PALETTE[3], "dash": "solid", "width": 2.5},
     "PV × 10 + battery, Vessim default (synthetic)": {"color": PALETTE[4], "dash": "dashdot",
                                                       "width": 2},
+    # E07: coupled edge simulators
+    "Edge study, own run": {"color": "#222222", "dash": "solid", "width": 3.5},
+    "Edge simulators in Vessim": {"color": PALETTE[1], "dash": "dash", "width": 2},
+    "Every edge event (30 s)": {"color": "#8a8a8a", "dash": "solid", "width": 1.5},
+    "Vessim step 15 min": {"color": PALETTE[0], "dash": "solid", "width": 2.5},
+    "Vessim step 1 min": {"color": PALETTE[1], "dash": "dot", "width": 2},
     # E02: step sizes
     "15 min": {"color": PALETTE[0], "dash": "solid", "width": 2},
     "5 min": {"color": PALETTE[1], "dash": "dash", "width": 2},
